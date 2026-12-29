@@ -1,6 +1,6 @@
 // Keeps the app and its fonts on the device. Online, the newest version always wins.
-const CACHE = 'masri-1', FONTS = 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&family=Noto+Naskh+Arabic:wght@500&display=swap';
-const FILES = ['./', 'index.html', 'style.css', 'data.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+const CACHE = 'masri-2', FONTS = 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&family=Noto+Naskh+Arabic:wght@500&display=swap';
+const FILES = ['./', 'index.html', 'style.css', 'data.js', 'verbs.js', 'b1.js', 'b2.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 async function fonts(cache) {
   const css = await fetch(FONTS); await cache.put(FONTS, css.clone());
   const urls = [...(await css.text()).matchAll(/url\((https:[^)]+)\)/g)].map(m => m[1]);

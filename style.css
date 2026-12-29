@@ -39,6 +39,7 @@ nav b{position:relative}nav em{font-style:normal;background:var(--red);color:#ff
 .hero .top{display:flex;justify-content:space-between;align-items:start;gap:10px}
 .hero .main{background:#fff;color:#8f1522}.hero .icon{background:#8d1420;color:#fff}
 
+.levels{margin-top:12px}
 .list{display:grid;margin:12px 0 0;padding:0;list-style:none}
 .list>li{border-top:1px solid var(--line);display:flex;align-items:center;gap:6px}
 .list>li:last-child{border-bottom:1px solid var(--line)}

@@ -49,7 +49,7 @@ async function connect() {
 }
 
 // ---------- settings ----------
-const set = Object.assign({ vowels: true, english: false, slow: false, voice: 'auto', dir: 'ar' }, mem.get('settings', {}));
+const set = Object.assign({ vowels: true, english: false, slow: false, voice: 'auto', dir: 'ar', level: 'A2' }, mem.get('settings', {}));
 const saveSet = () => mem.set('settings', set);
 const A = s => esc(set.vowels ? s : strip(s));
 
@@ -169,11 +169,11 @@ async function fillVerb(id) {
 }
 
 // ---------- asking Claude ----------
-const STYLE = `You write Cairene Egyptian colloquial Arabic (العامية المصرية), never Modern Standard Arabic, for an A2 learner who reads Arabic script. Add full tashkeel: fatha, damma, kasra, sukun and shadda as pronounced in Cairo. Mark long i as ـِي and long u as ـُو, but leave ē and ō unmarked (بيت، يوم). No case endings. No Latin transliteration.`;
+const STYLE = () => `You write Cairene Egyptian colloquial Arabic (العامية المصرية), never Modern Standard Arabic, for a learner at CEFR level ${set.level} who reads Arabic script. Add full tashkeel: fatha, damma, kasra, sukun and shadda as pronounced in Cairo. Mark long i as ـِي and long u as ـُو, but leave ē and ō unmarked (بيت، يوم). No case endings. No Latin transliteration.`;
 const aiError = e => e?.code === 'rate_limited' ? 'Claude is busy right now. Try again in a minute.' : e?.code === 'not_granted' ? 'Claude access is turned off for this page.' : 'Claude could not finish that. Try again.';
 const strs = (a, n) => Array.isArray(a) && a.length === n && a.every(x => typeof x === 'string' && x);
 async function askVerb(word) {
-  const r = await sample.json(`${STYLE}
+  const r = await sample.json(`${STYLE()}
 The learner wants a flashcard for this word, given in Arabic or English: ${JSON.stringify(word)}
 Reply with JSON only: {"ar": dictionary form with tashkeel (verbs: past tense "he"; nouns: singular followed by (ج. plural)), "en": short English meaning, "ex": a short everyday Egyptian sentence using it, "exEn": its English, "isVerb": boolean, "conj": null or the object below}
 If it is a verb, conj is {"past":[8],"negPast":[8],"pres":[8],"negPres":[8],"fut":[8],"sub":[8],"imp":[3],"negImp":[3],"part":[3]}.
@@ -186,8 +186,8 @@ pres has the بـ prefix, fut the هـ prefix, sub is the bare form used after �
 }
 async function askLesson(topic) {
   const known = cards().slice(-25).map(c => strip(c.ar)).join('، ');
-  const r = await sample.json(`${STYLE}
-Write a natural everyday conversation of 8 to 10 short lines between two people about: ${JSON.stringify(topic)}
+  const r = await sample.json(`${STYLE()}
+Write a natural everyday conversation of 8 to 10 ${set.level === 'A2' ? 'short ' : ''}lines between two people about: ${JSON.stringify(topic)}
 ${known ? 'Where it fits naturally, reuse some words the learner is studying: ' + known : ''}
 Reply with JSON only: {"ar": short Arabic title, "en": short English title, "where": the setting in a few English words, "notes": [[Arabic pattern, one-sentence English explanation], two of these], "lines": [{"who": speaker's first name in Latin letters, "en": natural English translation, "words": [{"ar": word as it appears with tashkeel and any punctuation attached, "en": meaning in this sentence, "base": dictionary form (verbs: past "he"; nouns: singular, with plural in brackets), "baseEn": meaning of the base form, "verb": true only for conjugated verbs, imperatives}]}]}
 Split every line into single words, in order, keeping fixed expressions together. Make gender agree with the speakers.`);
@@ -211,12 +211,15 @@ function drawNav() {
 }
 const lessonRow = l => `<li><button class="item" data-go="lesson-${esc(l.id)}"><b>${esc(l.en)}</b><span class="small soft">${doneMap()[l.id] ? '<span class="done">Done</span>, ' : ''}${esc(l.where)}</span><span class="ar">${A(l.ar)}</span></button>${l.mine ? `<button class="icon plain" data-dellesson="${esc(l.id)}" aria-label="Delete ${esc(l.en)}">${ico.bin}</button>` : ''}</li>`;
 
+const LEVELS = [...new Set(LESSONS.map(l => l.level))];
 const screens = {
   lessons() {
-    const next = LESSONS.find(l => !doneMap()[l.id]), mine = made(), due = cards().filter(isDue).length;
+    if (!LEVELS.includes(set.level)) set.level = LEVELS[0];
+    const inLevel = LESSONS.filter(l => l.level === set.level), undone = l => !doneMap()[l.id], left = inLevel.filter(undone).length;
+    const next = inLevel.find(undone) || LESSONS.find(undone), mine = made(), due = cards().filter(isDue).length;
     return `<section class="hero">${cloth()}<div class="in"><div class="top"><h1>Everyday Egyptian Arabic</h1><button class="icon" data-settings aria-label="Settings and spelling guide">${ico.gear}</button></div>
     <div class="row">${next ? `<button class="main" data-go="lesson-${next.id}">${Object.keys(doneMap()).length ? 'Next' : 'Start'}: ${esc(next.en)}</button>` : ''}${due ? `<button class="main" data-review>Review ${due} card${due > 1 ? 's' : ''}</button>` : ''}</div></div></section>
-    <div class="wrap"><h2>Conversations</h2><ul class="list">${LESSONS.map(lessonRow).join('')}</ul>
+    <div class="wrap"><h2>Conversations</h2><div class="row levels" role="group" aria-label="Level">${LEVELS.map(v => `<button data-level="${v}" aria-pressed="${v === set.level}">${v}</button>`).join('')}<span class="small soft">${inLevel.length - left} of ${inLevel.length} done</span></div><ul class="list">${inLevel.map(lessonRow).join('')}</ul>
     ${SOLO ? '' : `<section class="stack gap"><h2>A conversation about anything</h2>${sample ? `<form id="topicform" class="stack"><label for="topic">What do you want to talk about?</label><div class="row"><input id="topic" autocomplete="off" maxlength="200" placeholder="Returning a shirt that doesn't fit" value="${esc(drafts.topic)}"><button class="main" ${making === 'lesson' ? 'disabled' : ''}>${making === 'lesson' ? 'Writing…' : 'Write it'}</button></div></form>` : '<p class="soft">Claude can write new conversations here when you open this page signed in to your Claude account.</p>'}</section>`}
     ${mine.length ? `<h2 class="gap">Written for you</h2><ul class="list">${mine.map(lessonRow).join('')}</ul>` : ''}</div>`;
   },
@@ -276,7 +279,7 @@ function startQuiz(l) {
   const seen = new Map();
   l.lines.forEach(x => x.words.forEach(w => { const k = strip(bare(w.ar)); if (k.length > 2 && ![...seen.values()].some(s => s.en === w.en)) seen.set(k, w); }));
   const pool = [...seen.values()];
-  quiz = { i: 0, right: 0, picked: null, qs: shuffle(pool).slice(0, 6).map(w => ({ w, opts: shuffle([w, ...shuffle(pool.filter(x => x !== w)).slice(0, 3)]) })) };
+  quiz = { i: 0, right: 0, picked: null, qs: shuffle(pool).slice(0, l.level === 'B1' || l.level === 'B2' ? 8 : 6).map(w => ({ w, opts: shuffle([w, ...shuffle(pool.filter(x => x !== w)).slice(0, 3)]) })) };
 }
 function quizHTML(l) {
   if (!quiz) return `<button class="main wide" data-quiz="start">Check yourself on this conversation</button>`;
@@ -369,6 +372,7 @@ document.addEventListener('click', async e => {
   if ('backup' in d) return saveBackup();
   if ('restore' in d) return $('#backupfile').click();
   if (d.flag) { set[d.flag] = !set[d.flag]; saveSet(); hush(); render(true); if (sheet.open) settingsSheet(); return; }
+  if (d.level) { set.level = d.level; saveSet(); return render(true); }
   if (d.dir) { set.dir = d.dir; saveSet(); return render(true); }
   if (d.tense) { tense = d.tense; const box = b.closest('.conj'), t = document.createElement('div'); t.innerHTML = conjHTML(JSON.parse(box.dataset.conj)); box.replaceWith(t.firstChild); return; }
   const l = route.tab === 'lesson' && lessonBy(route.id);

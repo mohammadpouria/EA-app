@@ -9,6 +9,7 @@
       if ('اآىةأإ'.includes(c)) return m;
       const next = i + m.length;
       if (all[next + 1] === 'ً') return m;
+      if (all[next] === 'ا' && all[next + 1] === 'ِ') return m; // الاِشْتِراك: that alef is not a long a
       if (c === 'و' && !sh && all[i - 1] === 'ُ' && all[next] === 'ا' && !/[ء-ي]/.test(all[next + 1] || '')) return m;
       return c + sh + 'َ';
     });
@@ -40,9 +41,9 @@
     const P = [null, 'ت', 'ت', 'ي', 'ت', 'ن', 'ت', 'ي'];
     const body = [I, I, J + 'ِي', I, I, I, J + 'ُوا', J + 'ُوا'];
     const link = cc ? pv : 'ْ';
-    const sub = body.map((b, i) => i ? P[i] + (pv) + b : v.pv === '0' ? 'آ' + b.slice(1) : 'أَ' + b);
-    const pres = body.map((b, i) => i ? 'بِ' + P[i] + link + b : v.pv === '0' ? 'ب' + b : 'بَ' + b);
-    const fut = body.map((b, i) => i ? 'هَ' + P[i] + link + b : v.pv === '0' ? 'ه' + b : 'هَ' + b);
+    const sub = body.map((b, i) => i ? P[i] + (pv) + b : v.w ? 'أَ' + b.slice(1) : v.pv === '0' ? 'آ' + b.slice(1) : 'أَ' + b);
+    const pres = body.map((b, i) => i ? 'بِ' + P[i] + link + b : v.w ? 'بَ' + b.slice(1) : v.pv === '0' ? 'ب' + b : 'بَ' + b);
+    const fut = body.map((b, i) => i ? 'هَ' + P[i] + link + b : v.w ? 'هَ' + b.slice(1) : v.pv === '0' ? 'ه' + b : 'هَ' + b);
     const negPres = body.map((b, i) => negate(i ? (cc ? 'مَبْ' : 'مَبِ') + P[i] + link + b : 'مَ' + pres[0]));
     const imp = v.imp || [body[1], body[2], body[6]].map(b => cc ? 'ا' + pv + b : b);
     const negImp = [1, 2, 6].map(i => negate('مَتْ'.slice(0, 3) + (cc ? pv : 'ْ') + body[i]));
@@ -121,7 +122,7 @@ speak|to speak|اِتْكَلِّم|اِتْكَلِّم|اِتْكَلِّم|i|
 learn|to learn|اِتْعَلِّم|اِتْعَلِّم|اِتْعَلِّم|i|تْعَلِّم|تْعَلِّم|مِتْعَلِّم|مِتْعَلِّم
 belate|to be late|اِتْأَخَّر|اِتْأَخَّر|اِتْأَخَّر|i|تْأَخَّر|تْأَخَّر|مِتْأَخَّر|مِتْأَخَّر
 work|to work|اِشْتَغَل|اِشْتَغَل|اِشْتَغَل|i|شْتَغَل|شْتَغَل|شَغّال|شَغّال
-phone|to phone, to contact|اِتَّصَل|اِتَّصَل|اِتَّصَل|i|تِّصِل|تِّصِل|مِتِّصِل|مِتِّصْل
+phone|to phone, to contact|اِتَّصَل|اِتَّصَل|اِتَّصَل|i|تِّصِل|تِّصْل|مِتِّصِل|مِتِّصْل
 come|to come|جِي|جِه|جِه|i|يجِي|يج|جايّ|جايّ`;
 
   const come = {
@@ -136,12 +137,41 @@ come|to come|جِي|جِه|جِه|i|يجِي|يج|جايّ|جايّ`;
   come.negFut = come.fut.map(f => 'مِش ' + f);
   const work = { part: ['شَغّال', 'شَغّالَة', 'شَغّالِين'] };
 
-  const VERBS = {};
-  for (const row of VERB_ROWS.trim().split('\n')) {
-    const [key, en, A, B, V, pv, I, J, pm, pf, imp] = row.split('|');
+  const VERBS = {}, FORMS = {};
+  function addVerb([key, en, A, B, V, pv, I, J, pm, pf, imp], w) {
     const over = key === 'come' ? come : key === 'work' ? work : undefined;
-    VERBS[key] = { key, en, ar: fix(B), c: conjugate({ A, B, V, pv, I, J, pm, pf, imp: imp && imp.split(','), over }) };
+    if (VERBS[key]) throw Error('verb twice: ' + key);
+    const v = VERBS[key] = { key, en, ar: fix(B), c: conjugate({ A, B, V, pv, I, J, pm, pf, w, imp: imp && imp.split(','), over }) };
+    for (const k in v.c) if (k !== 'negFut') for (const f of v.c[k]) FORMS[f] ??= key;
   }
+  for (const row of VERB_ROWS.trim().split('\n')) addVerb(row.split('|'));
+
+  // Most verbs follow a pattern, so a row gives only the pattern and the stem:
+  // pattern | key | meaning | stem...
+  const drop = s => s.replace(/ِ(.)$/, 'ْ$1');  // saafir -> saafr- before a vowel
+  const PATTERNS = {
+    // three consonants, past vowel, present vowel: k t b, a, i
+    1: ([c, p, x]) => { const [a, b, d] = c.split(' '), m = { a: 'َ', i: 'ِ', u: 'ُ' }, past = a + m[p] + b + m[p] + d, pr = a + 'ْ' + b + m[x] + d;
+      return [past, past, p === 'i' ? a + 'ِ' + b + 'ْ' + d : past, x === 'u' ? 'u' : 'i', pr, pr, a + 'ا' + b + 'ِ' + d, a + 'ا' + b + 'ْ' + d]; },
+    // long vowel in the middle: sh f, short past vowel, present vowel letter
+    h: ([c, p, x]) => { const [a, d] = c.split(' '), pr = a + { u: 'ُو', i: 'ِي', a: 'ا' }[x] + d;
+      return [a + { u: 'ُ', i: 'ِ' }[p] + d, a + 'ا' + d, a + 'ا' + d, 'i', pr, pr, a + 'اي' + 'ِ' + d, a + 'اي' + 'ْ' + d]; },
+    // doubled last consonant: r d, present vowel
+    d: ([c, x]) => { const [a, d] = c.split(' '), pa = a + 'َ' + d + 'ّ', pr = a + { u: 'ُ', i: 'ِ' }[x] + d + 'ّ';
+      return [pa + 'ي', pa, pa, 'i', pr, pr, a + 'ا' + d + 'ِ' + d, a + 'ا' + d + 'ّ']; },
+    // weak last consonant: r m, past vowel, present vowel
+    y: ([c, p, x]) => { const [a, b] = c.split(' '), I = a + 'ْ' + b, past = p === 'a' ? [a + 'َ' + b + 'ي', a + 'َ' + b + 'ى', a + 'َ' + b] : [a + 'ِ' + b + 'ِي', a + 'ِ' + b + 'ِي', a + 'ِ' + b + 'ْي'];
+      return [...past, 'i', I + (x === 'a' ? 'ى' : 'ِي'), I, a + 'ا' + b + 'ِي', a + 'ا' + b + 'ْي']; },
+    2: ([s]) => [s, s, s, 'i', s, s, 'مِ' + s, 'مِ' + s],
+    '2y': ([s]) => [s + 'ي', s + 'ى', s, 'i', s + 'ِي', s, 'مِ' + s + 'ِي', 'مِ' + s + 'ِيّ'],
+    3: ([s]) => [s, s, drop(s), 'i', s, drop(s), 'مِ' + s, 'مِ' + drop(s)],
+    5: ([s]) => ['اِ' + s, 'اِ' + s, 'اِ' + s, 'i', s, s, 'مِ' + s, 'مِ' + s],
+    '5y': ([s]) => ['اِ' + s + 'ي', 'اِ' + s + 'ى', 'اِ' + s, 'i', s + 'ى', s, 'مِ' + s + 'ِي', 'مِ' + s + 'ِيّ'],
+    6: ([s]) => ['اِ' + s, 'اِ' + s, 'اِ' + drop(s), 'i', s, drop(s), 'مِ' + s, 'مِ' + drop(s)],
+    8: ([s, p]) => ['اِ' + s, 'اِ' + s, 'اِ' + s, 'i', p, drop(p), 'مِ' + p, 'مِ' + drop(p)],
+    w: r => r, x: r => r
+  };
+  const addVerbs = text => { for (const row of text.trim().split('\n')) { const [t, key, en, ...r] = row.split('|'); addVerb([key, en, ...PATTERNS[t](r)], t === 'w'); } };
 
   const TENSES = [
     ['past', 'Past', 'I did', 'negPast'], ['pres', 'Present', 'I do, I am doing', 'negPres'],
@@ -151,7 +181,7 @@ come|to come|جِي|جِه|جِه|i|يجِي|يج|جايّ|جايّ`;
   // ---------- lessons ----------
   // speaker | English | word~gloss~base form (or @verb)~base meaning / word~gloss ...
   const L = (id, ar, en, where, notes, text) => ({
-    id, ar: fix(ar), en, where, notes: notes.map(n => [fix(n[0]), n[1]]),
+    id, level: 'A2', ar: fix(ar), en, where, notes: notes.map(n => [fix(n[0]), n[1]]),
     lines: text.trim().split('\n').map(r => {
       const [who, tr, toks] = r.split('|');
       return { who, en: tr, words: toks.split(' / ').map(t => {
@@ -318,6 +348,47 @@ Amr|Oh no! Did you find it?|يا خَبَر!~oh no!~خَبَر (ج. أَخْبا
 Yasmin|Yes, thank God. They sent it to me.|أَيْوَه،~yes / الحَمْدُ لِلَّه.~thank God / بَعَتُوه~they sent it~@send / لِي.~to me`)
   ];
 
-  const EGY = { strip, bare, fix, PERSONS, TENSES, VERBS, LESSONS, conjugate };
+  // ---------- higher levels ----------
+  // A later lesson writes a gloss only the first time: word[meaning;base form or @verb;base meaning].
+  // Known words are filled in from earlier lessons, with "and", "the" and "to the" worked out here.
+  const LEX = {}, missing = [];
+  const learn = w => {
+    LEX[bare(w.ar)] ??= { en: w.en, v: w.v, base: w.base, baseEn: w.baseEn };
+    if (w.base) LEX[w.base.replace(/ \(ج\..*\)/, '').split('،')[0]] ??= { en: w.baseEn, base: w.base, baseEn: w.baseEn };
+  };
+  LESSONS.forEach(l => l.lines.forEach(x => x.words.forEach(learn)));
+  function known(k) {
+    if (LEX[k]) return LEX[k];
+    let m;
+    const add = (r, pre) => { const g = r && known(r); return g && { ...g, en: pre + g.en.replace(/^the /, ''), base: g.v ? undefined : g.base || r, baseEn: g.v ? undefined : g.baseEn || g.en }; };
+    if ((m = k.match(/^وِ(.+)$/))) { const g = known(m[1]); return g && { ...g, en: 'and ' + g.en, base: g.v ? undefined : g.base || m[1], baseEn: g.v ? undefined : g.baseEn || g.en }; }
+    if ((m = k.match(/^ال(.)(ّ?)([َُِ]?)(ّ?)(.+)$/))) return add(m[1] + m[3] + m[5], 'the ');
+    if ((m = k.match(/^لِل(.)(ّ?)([َُِ]?)(ّ?)(.+)$/))) return add(m[1] + m[3] + m[5], 'to the, for the ');
+    if ((m = k.match(/^بِال(.)(ّ?)([َُِ]?)(ّ?)(.+)$/))) return add(m[1] + m[3] + m[5], 'with the ');
+    return null;
+  }
+  function addLessons(level, text) {
+    for (const part of text.trim().split(/^## /m).filter(Boolean)) {
+      const [head, ...rows] = part.trim().split('\n'), [id, ar, en, where] = head.split('|');
+      if (LESSONS.some(l => l.id === id)) throw Error('lesson twice: ' + id);
+      const l = { id, level, ar: fix(ar), en, where, notes: [], lines: [] };
+      for (const row of rows) {
+        const f = row.split('|');
+        if (row.startsWith('* ')) { l.notes.push([fix(f[0].slice(2)), f[1]]); continue; }
+        l.lines.push({ who: f[0], en: f[1], words: [...f[2].matchAll(/([^\s\[]+)(?:\[([^\]]*)\])?/g)].map(([, a, g]) => {
+          const w = { ar: fix(a.replace(/_/g, ' ')) }, k = bare(w.ar);
+          if (g) {
+            const [e, r, re] = g.split(';'); w.en = e;
+            if (r?.[0] === '@') w.v = r.slice(1); else if (r) { w.base = fix(r); w.baseEn = re || e; } else if (r !== '' && FORMS[k]) w.v = FORMS[k];
+            learn(w);
+          } else { const n = known(k); if (n) Object.assign(w, n); else { w.en = '?'; missing.push(id + ': ' + k); } }
+          return w;
+        }) });
+      }
+      LESSONS.push(l);
+    }
+  }
+
+  const EGY = { addVerbs, addLessons, missing, strip, bare, fix, PERSONS, TENSES, VERBS, LESSONS, conjugate };
   if (typeof module !== 'undefined') module.exports = EGY; else root.EGY = EGY;
 })(typeof window !== 'undefined' ? window : globalThis);
